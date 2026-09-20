@@ -1,36 +1,66 @@
 # Bước 05 — Tạo Application Load Balancer
 
-**Thời lượng gợi ý:** 12 phút
+**Thời lượng:** 12 phút
 
 ## Mục tiêu
 
 - Tạo ALB làm điểm vào duy nhất (single entry point) cho ứng dụng.
+- Đặt ALB trên 2 Public Subnet ở 2 AZ khác nhau: đây là yếu tố tạo nên **High Availability** ở tầng phân phối traffic.
 - Gắn ALB vào Target Group đã tạo ở bước 04.
-- Đặt nền cho bước 08 (Route 53) — ALB DNS name sẽ là đích của Alias Record.
+- ALB DNS name sẽ được dùng để test ở bước 07 và làm đích cho Alias Record ở bước 08.
 
-## Các bước thao tác (tóm tắt)
+## Các bước thao tác
 
-1. EC2 Console → Load Balancers → Create Load Balancer → chọn
-   **Application Load Balancer**.
-   - Tên: `lab-guestbook-alb`
-2. Scheme: **Internet-facing**.
-3. IP address type: IPv4.
-4. VPC: chọn VPC đã tạo ở bước 01.
-5. Mappings: chọn **2 Public Subnet** (2 AZ khác nhau) — nhấn mạnh: ALB
-   bắt buộc phải trải trên ≥2 AZ, đây chính là yếu tố tạo nên **High
-   Availability** ở tầng phân phối traffic.
-6. Security Group: chọn **ALB Security Group** đã tạo sẵn ở bước 01
-   (inbound 80/443 từ `0.0.0.0/0`).
-7. Listener: HTTP:80 → Forward đến Target Group đã tạo ở bước 04.
-8. (Tùy chọn nếu còn thời gian) HTTPS:443 — cần ACM certificate, có thể
-   bỏ qua và làm sau.
-9. Tạo xong → ghi lại **ALB DNS name** để dùng test ở bước 07 và cấu
-   hình Route 53 ở bước 08.
+### Bước 1. Mở màn hình tạo ALB
 
-## Checklist hoàn thành bước này
+**EC2 Console** (region `us-east-1`) → **Load Balancers** → **Create load balancer** → ở mục **Application Load Balancer** bấm **Create**.
 
-- [ ] ALB ở trạng thái `Active`
-- [ ] Listener HTTP:80 đã trỏ đúng Target Group ở bước 04
-- [ ] ALB đặt ở 2 Public Subnet thuộc 2 AZ khác nhau
+### Bước 2. Cấu hình
+
+Cấu hình theo bảng, mục nào không nhắc tới thì giữ mặc định:
+
+| Mục | Giá trị |
+|---|---|
+| Load balancer name | `lab-guestbook-alb` |
+| Scheme | **Internet-facing** |
+| Load balancer IP address type | IPv4 |
+| VPC | `lab-guestbook-vpc` |
+| Mappings | Chọn **2 AZ**, mỗi AZ chọn Public Subnet: `lab-guestbook-subnet-public-1` và `lab-guestbook-subnet-public-2` |
+| Security groups | Chọn `lab-guestbook-sg-alb`, **xoá** `default` |
+| Listener | **HTTP** : **80** → Default action: **Forward to** `lab-guestbook-tg` |
+
+Không cấu hình HTTPS:443 trong lab này.
+
+### Bước 3. Tạo ALB
+
+Kéo xuống cuối trang → **Create load balancer** → **View load balancer**.
+
+### Bước 4. Chờ ALB `Active` và ghi lại DNS name
+
+ALB chuyển từ `Provisioning` sang `Active` sau vài phút. Trong lúc chờ, ghi lại **DNS name** (dạng `lab-guestbook-alb-xxxxxxxxx.us-east-1.elb.amazonaws.com`) ở tab **Details**.
+
+Hoặc lấy bằng lệnh (chạy trên máy local):
+
+```bash
+aws elbv2 describe-load-balancers \
+  --names lab-guestbook-alb \
+  --query "LoadBalancers[0].[State.Code,DNSName]" \
+  --output text \
+  --region us-east-1
+```
+
+Kết quả dạng: `active   lab-guestbook-alb-xxxxxxxxx.us-east-1.elb.amazonaws.com`.
+
+### Bước 5. Kiểm tra
+
+Mở tab **Listeners and rules**: phải có 1 listener `HTTP:80` forward tới `lab-guestbook-tg`.
+
+Truy cập thử `http://<alb-dns-name>` lúc này sẽ báo **503 Service Temporarily Unavailable**. Đây là bình thường vì Target Group chưa có instance nào (ASG tạo ở bước 06).
+
+## Checklist
+
+- [ ] ALB `lab-guestbook-alb` ở trạng thái `Active`
+- [ ] ALB đặt trên 2 Public Subnet thuộc 2 AZ khác nhau
+- [ ] Listener `HTTP:80` forward đúng tới `lab-guestbook-tg`
 - [ ] Đã ghi lại ALB DNS name
-- [ ] Học viên hiểu vì sao truy cập ALB DNS lúc này sẽ báo lỗi 503 (bình thường, vì chưa có ASG)
+- [ ] Truy cập ALB DNS trả về 503 (đúng dự kiến khi chưa có ASG)

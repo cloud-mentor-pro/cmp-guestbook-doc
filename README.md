@@ -1,4 +1,4 @@
-# Đưa ứng dụng lên Production: High Availability & Auto Scaling
+# Project 1: Build a 3-tier web application architecture with High Availability and Scalability
 
 > Bài workshop — tổng hợp EC2, AMI, VPC, S3, RDS, Route53, ALB, ASG đã
 > học thành 1 kiến trúc production hoàn chỉnh, demo 2 chiến lược deploy

@@ -9,31 +9,7 @@
 
 ## Kiến trúc mục tiêu (sau khi hoàn thành lab)
 
-```
-                          Route 53 (Alias Record)
-                                   │
-                                   ▼
-                    ┌─────────────────────────┐
-                    │   Application Load       │
-   Internet ───────►│   Balancer (public)      │
-                    └─────────┬────────────────┘
-                              │  Target Group
-              ┌───────────────┼───────────────┐
-              ▼               ▼               ▼
-        ┌──────────┐   ┌──────────┐    ┌──────────┐
-        │ App EC2  │   │ App EC2  │    │ App EC2  │   ◄── Auto Scaling Group
-        │ (AZ-1)   │   │ (AZ-2)   │    │  (...)    │       (Private App Subnet)
-        └────┬─────┘   └────┬─────┘    └────┬─────┘
-             │  presigned URL           │
-             ▼                          ▼
-        ┌──────────┐              ┌──────────┐
-        │    S3     │              │   RDS     │
-        │  (ảnh)    │              │ (Private  │
-        └──────────┘              │  DB Subnet)│
-                                   └──────────┘
-
-        Bastion Host (Public Subnet) ── SSM Session Manager only
-```
+![Kiến trúc Cloud Mentor Pro Guestbook](../diagrams/Diagram.svg)
 
 ## Mapping kiến thức cũ → vai trò trong bài lab
 

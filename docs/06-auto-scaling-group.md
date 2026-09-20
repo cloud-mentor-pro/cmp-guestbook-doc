@@ -1,78 +1,78 @@
 # Bước 06 — Launch Template & Auto Scaling Group
 
-**Thời lượng gợi ý:** 15 phút
-
-## Điều kiện tiên quyết
-
-- AMI ở bước 02 đã ở trạng thái `available`.
-- RDS ở bước 03 đã ở trạng thái `available` (hoặc ít nhất đã có
-  endpoint để điền vào User Data — có thể instance đầu tiên fail kết
-  nối DB tạm thời, ASG sẽ tự thay thế sau khi Instance Refresh nếu cần,
-  nhưng tốt nhất nên đợi RDS xong trước bước này).
+**Thời lượng:** 15 phút
 
 ## Mục tiêu
 
-- Tạo Launch Template: định nghĩa AMI, instance type, Security Group,
-  IAM Instance Profile, và **User Data script** (pull code từ **GitHub**
-- Tạo Auto Scaling Group dùng Launch Template trên, đặt trong **App
-  Subnet (private, 2 AZ)**, gắn vào Target Group ở bước 04.
+- Tạo **Launch Template**: định nghĩa AMI, instance type, Security Group, IAM Instance Profile và **User Data** (pull code từ GitHub lúc instance khởi động).
+- Tạo **Auto Scaling Group** dùng Launch Template trên, đặt trong 2 App Subnet (private, 2 AZ) và gắn vào Target Group ở bước 04.
 
-## Phần 1 — Launch Template
+## Chuẩn bị
 
-Nội dung cấu hình chính (chi tiết User Data script sẽ viết ở giai đoạn
-sau, chưa thuộc phạm vi tổ chức thư mục này). Đặt tên `lab-guestbook-lt`:
+Cần có sẵn các giá trị sau trước khi bắt đầu:
 
-1. AMI: chọn AMI v1 từ bước 02.
-2. Instance type: nhỏ (vd: `t3.micro`).
-3. Security Group: **App Security Group** đã tạo ở bước 01 (chỉ nhận
-   traffic từ ALB SG).
-4. IAM Instance Profile: **App Instance Profile** đã tạo ở bước 01 (có
-   quyền SSM + S3).
-5. User Data: script nhỏ, cố định — nhiệm vụ duy nhất là **`git clone`/
-   `git pull` code mới nhất từ GitHub repo (theo `APP_REPO_URL` +
-   `APP_REF`) và khởi động lại service**. Đồng thời set các biến môi
-   trường kết nối DB (DB_HOST, DB_USER, DB_PASS, DB_NAME lấy từ giá trị
-   đã ghi ở bước 03), biến S3_BUCKET (từ Output CloudFormation bước
-   01 — bucket này chỉ dùng cho ảnh guestbook, **không** liên quan code
-   ứng dụng), và AWS_REGION=us-east-1 (cố định cho toàn bộ lab).
-6. Không dùng key pair — instance sẽ được truy cập qua SSM nếu cần
-   debug.
+- AMI `lab-guestbook-ami-v1` ở trạng thái `available` (bước 02).
+- RDS `lab-guestbook-db` ở trạng thái `available`, có **endpoint**, **username**, **password** (bước 03).
+- **S3 bucket name**: Output `S3BucketGuestbookName` của stack CloudFormation (bước 01). Lấy bằng lệnh:
 
-### User Data — dán nguyên vào ô "User data" khi tạo Launch Template
+```bash
+aws cloudformation describe-stacks \
+  --stack-name lab-guestbook \
+  --query "Stacks[0].Outputs[?OutputKey=='S3BucketGuestbookName'].OutputValue" \
+  --output text \
+  --region us-east-1
+```
 
-Thay các giá trị trong `<...>` bằng giá trị thật của lớp (`DB_HOST`/
-`DB_USER`/`DB_PASS` lấy từ RDS tạo ở bước 03, `S3_BUCKET` lấy từ
-CloudFormation Output ở bước 01) trước khi dán:
+- Tên tài khoản GitHub (`<github-username>`) đã fork repo `cmp-guestbook-app`.
+
+## Các bước thao tác
+
+### Bước 1. Tạo Launch Template
+
+**EC2 Console** (region `us-east-1`) → **Launch Templates** → **Create launch template**, cấu hình theo bảng, mục nào không nhắc tới thì giữ mặc định:
+
+| Mục | Giá trị |
+|---|---|
+| Launch template name | `lab-guestbook-lt` |
+| Template version description | `v1` |
+| Application and OS Images | Tab **My AMIs** → chọn `lab-guestbook-ami-v1` |
+| Instance type | `t3.micro` |
+| Key pair | **Don't include in launch template** (truy cập qua SSM) |
+| Subnet | **Don't include in launch template** (chọn ở ASG) |
+| Security groups | `lab-guestbook-sg-app` |
+| Advanced details → IAM instance profile | `lab-guestbook-profile-app` |
+| Advanced details → User data | Dán script ở Bước 2 |
+
+### Bước 2. Điền User Data
+
+Copy script bên dưới, thay 5 giá trị trong `<...>` bằng giá trị thật rồi dán vào ô **User data**:
+
+| Placeholder | Lấy ở đâu |
+|---|---|
+| `<github-username>` | Tài khoản GitHub đã fork repo |
+| `<rds-endpoint>` | Endpoint RDS (bước 03) |
+| `<db-username>` / `<db-password>` | Master username / password RDS (bước 03) |
+| `<bucket-name>` | Output `S3BucketGuestbookName` (bước 01) |
 
 ```bash
 #!/bin/bash
 set -euo pipefail
 
 APP_DIR="/opt/guestbook"
-APP_REPO_URL="https://github.com/cloud-mentor-pro/cmp-guestbook-app.git"
-APP_REF="main"   # cố định "main" cho toàn bộ lab
+APP_REPO_URL="https://github.com/<github-username>/cmp-guestbook-app.git"
+APP_REF="main"
 
-# AMI v1 co unit After=cloud-final.service. User Data chay trong cloud-final,
-# nen restart service tai day co the tao ordering wait. Bo dependency nay
-# truoc khi start app trong qua trinh bootstrap.
-sed -i 's/ cloud-final.service//g' /etc/systemd/system/guestbook.service
-systemctl daemon-reload
-
-# Biến môi trường cho systemd (EnvironmentFile=-/etc/guestbook.env, đã khai
-# báo sẵn trong systemd unit ở bước 02)
-cat > /etc/guestbook.env <<ENV
+cat > /etc/guestbook.env <<'ENV'
 PORT=80
-DB_HOST=<rds-endpoint-tu-buoc-03>
+DB_HOST=<rds-endpoint>
 DB_USER=<db-username>
 DB_PASS=<db-password>
 DB_NAME=guestbook
-S3_BUCKET=<bucket-name-tu-cloudformation-output-buoc-01>
+S3_BUCKET=<bucket-name>
 AWS_REGION=us-east-1
 ENV
 chmod 600 /etc/guestbook.env
 
-# Lấy code ứng dụng từ GitHub - clone lần đầu (thư mục chưa tồn tại vì AMI
-# không chứa code), hoặc pull (reset cứng) nếu instance chạy lại User Data
 if [ -d "$APP_DIR/.git" ]; then
   cd "$APP_DIR"
   git fetch origin
@@ -87,28 +87,68 @@ npm install --production
 systemctl restart guestbook.service
 ```
 
-## Phần 2 — Auto Scaling Group
+Script làm 4 việc: ghi biến môi trường vào `/etc/guestbook.env`, clone code từ GitHub, cài package, restart service `guestbook`.
 
-Đặt tên `lab-guestbook-asg`:
+Bấm **Create launch template**.
 
-1. Chọn Launch Template vừa tạo.
-2. VPC + Subnet: chọn **2 App Subnet (private)** — nhấn mạnh: app
-   instances không cần public IP, toàn bộ traffic vào đều qua ALB.
-3. Attach to existing Load Balancer → chọn Target Group ở bước 04.
-4. Health check type: **ELB** (không chỉ dùng EC2 status check — để
-   ASG dựa vào kết quả health check của ALB, sát với thực tế ứng dụng
-   hơn là chỉ kiểm tra instance sống/chết).
-5. Desired capacity: 2, Min: 2, Max: 4 (ví dụ, tùy thời gian demo scale
-   nếu có).
-6. Không cần cấu hình scaling policy phức tạp trong phạm vi lab này —
-   ghi chú đây là chủ đề có thể mở rộng ở buổi sau (target tracking,
-   scheduled scaling...).
+### Bước 3. Tạo Auto Scaling Group
 
-## Checklist hoàn thành bước này
+**EC2 Console** → **Auto Scaling Groups** → **Create Auto Scaling group**, đi qua từng màn hình:
 
-- [ ] Launch Template tạo thành công, đúng AMI/SG/IAM Profile/User Data
-- [ ] ASG đặt trong App Subnet (private), gắn đúng Target Group
-- [ ] Health check type: ELB
-- [ ] Desired capacity đạt, tất cả instance ở trạng thái `healthy` trong Target Group
-- [ ] Đã set đúng biến môi trường DB_HOST/DB_USER/DB_PASS/DB_NAME/S3_BUCKET/APP_REPO_URL/APP_REF/AWS_REGION trong User Data
-- [ ] Xác nhận `git clone`/`git pull` chạy thành công lúc instance khởi động (kiểm tra qua log User Data nếu cần)
+**Step 1 — Choose launch template**
+
+| Mục | Giá trị |
+|---|---|
+| Auto Scaling group name | `lab-guestbook-asg` |
+| Launch template | `lab-guestbook-lt` |
+
+**Step 2 — Choose instance launch options**
+
+| Mục | Giá trị |
+|---|---|
+| VPC | `lab-guestbook-vpc` |
+| Availability Zones and subnets | Chọn `lab-guestbook-subnet-app-1` và `lab-guestbook-subnet-app-2` (**private**, không chọn public/db) |
+
+**Step 3 — Configure advanced options**
+
+| Mục | Giá trị |
+|---|---|
+| Load balancing | **Attach to an existing load balancer** → **Choose from your load balancer target groups** → chọn `lab-guestbook-tg` |
+| Health checks | Tick **Turn on Elastic Load Balancing health checks** (ASG dựa vào health check của ALB thay vì chỉ kiểm tra instance sống/chết) |
+
+**Step 4 — Configure group size and scaling**
+
+| Mục | Giá trị |
+|---|---|
+| Desired capacity | `2` |
+| Min desired capacity | `2` |
+| Max desired capacity | `4` |
+| Automatic scaling | **No scaling policies** |
+
+Bấm **Next** qua các màn hình còn lại (Notifications, Tags) → **Create Auto Scaling group**.
+
+### Bước 4. Kiểm tra
+
+Instance mất khoảng 3–5 phút để boot, chạy User Data và qua health check.
+
+1. **Auto Scaling Groups** → `lab-guestbook-asg` → tab **Instances**: có 2 instance `InService`, mỗi instance nằm ở 1 AZ khác nhau.
+2. **Target Groups** → `lab-guestbook-tg` → tab **Targets**: cả 2 instance ở trạng thái `healthy`.
+
+### Nếu Target ở trạng thái `unhealthy`
+
+Kết nối vào instance qua **Session Manager** (EC2 Console → chọn instance → Connect → Session Manager), rồi chạy:
+
+```bash
+sudo tail -n 50 /var/log/cloud-init-output.log
+sudo systemctl status guestbook.service
+```
+
+- `cloud-init-output.log`: xem User Data có lỗi (`git clone`, `npm install`...) không.
+- `systemctl status`: xem app có đang chạy không.
+
+## Checklist
+
+- [ ] Launch Template `lab-guestbook-lt` đúng AMI, `lab-guestbook-sg-app`, `lab-guestbook-profile-app` và User Data
+- [ ] ASG `lab-guestbook-asg` đặt trong 2 App Subnet (private), gắn `lab-guestbook-tg`, bật ELB health check
+- [ ] Desired / Min / Max = 2 / 2 / 4, có 2 instance `InService`
+- [ ] Cả 2 instance ở trạng thái `healthy` trong Target Group

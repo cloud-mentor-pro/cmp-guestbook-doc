@@ -21,8 +21,13 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-TEMPLATE_FILE="${REPO_ROOT}/cloudformation/template.yaml"
-PARAMETERS_FILE="${REPO_ROOT}/cloudformation/parameters.json"
+
+# Chạy từ repo root và dùng đường dẫn TƯƠNG ĐỐI cho aws CLI: trên Windows
+# (Git Bash), pwd trả về dạng /c/Users/... mà aws.exe không hiểu, làm
+# "file://<đường-dẫn-tuyệt-đối>" không tải được parameters.json.
+cd "${REPO_ROOT}"
+TEMPLATE_FILE="cloudformation/template.yaml"
+PARAMETERS_FILE="cloudformation/parameters.json"
 
 STACK_NAME="${1:-lab-guestbook}"
 AWS_PROFILE="${2:-default}"
