@@ -46,6 +46,8 @@ else
   echo "==> cfn-lint không cài trên máy này, bỏ qua bước lint (không bắt buộc)"
 fi
 
+export AWS_CLI_FILE_ENCODING=UTF-8
+
 echo "==> aws cloudformation deploy"
 aws cloudformation deploy \
   --template-file "${TEMPLATE_FILE}" \

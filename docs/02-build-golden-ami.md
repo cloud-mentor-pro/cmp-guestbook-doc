@@ -23,7 +23,7 @@ sudo -i
 ### Bước 2. Cài Node.js và git
 
 ```bash
-dnf install -y nodejs git || yum install -y nodejs git
+dnf install -y nodejs20 git || yum install -y nodejs git
 node -v && git --version
 ```
 

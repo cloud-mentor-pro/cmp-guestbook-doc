@@ -5,7 +5,7 @@
   },
   {
     "ParameterKey": "AppDomainName",
-    "ParameterValue": "guestbook.cloudmentor-pro.click"
+    "ParameterValue": "guestbook.cloudmentor.pro"
   },
   {
     "ParameterKey": "VpcCidr",
